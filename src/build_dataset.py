@@ -440,17 +440,47 @@ def class_support_table(path: str | None = None, label_map: dict[str, str] = LAB
     to carry a per-class metric; `min_support` rows is the floor, which at a
     20% test share is ~100 test instances.
 
-    Returns one row per raw label with its count, the test rows it would
-    contribute, whether it clears the floor, and the resulting decision.
+    The floor applies to the modelling *group*, not the raw label, because the
+    group is what the model predicts and what a per-class metric is computed on.
+    That is why Web Attack - Sql Injection survives on 21 rows: it is absorbed
+    into WebAttack, which clears the floor comfortably. Infiltration and
+    Heartbleed have no group to join, so their raw count is their group count
+    and both fall two orders of magnitude short.
+
+    Returns one row per raw label with its own count, the size of the group it
+    joins, the test rows that group would contribute, whether the group clears
+    the floor, the decision, and the reason behind it.
     """
     tbl = label_distribution(path=path, target=target).copy()
     tbl["LabelGroup"] = tbl[target].map(label_map)
-    tbl["TestRowsAtSplit"] = (tbl["Count"] * test_size).astype(int)
-    tbl["MeetsMinimum"] = tbl["Count"] >= min_support
-    tbl["Decision"] = np.where(tbl["LabelGroup"] == EXCLUDED_TAG, "EXCLUDE", "keep")
 
-    return tbl[[target, "LabelGroup", "Count", "Percentage",
-                "TestRowsAtSplit", "MeetsMinimum", "Decision"]]
+    # EXCLUDED is a tag, not a group, so those labels stand on their own count
+    standalone = tbl["LabelGroup"] == EXCLUDED_TAG
+    tbl["GroupCount"] = np.where(
+        standalone, tbl["Count"], tbl.groupby("LabelGroup")["Count"].transform("sum")
+    )
+
+    tbl["TestRowsAtSplit"] = (tbl["GroupCount"] * test_size).astype(int)
+    tbl["MeetsMinimum"] = tbl["GroupCount"] >= min_support
+
+    # Derived from the criterion rather than restated from LABEL_MAP, so the
+    # table cannot quietly agree with a mapping that has drifted.
+    tbl["Decision"] = np.where(tbl["MeetsMinimum"], "keep", "EXCLUDE")
+    tbl["Reason"] = np.where(
+        ~tbl["MeetsMinimum"], f"below the {min_support:,}-row floor, no group to join",
+        np.where(tbl["Count"] == tbl["GroupCount"], "clears the floor on its own",
+                 "carried by " + tbl["LabelGroup"].astype(str)),
+    )
+
+    drift = tbl.loc[standalone != ~tbl["MeetsMinimum"], target]
+    if len(drift):
+        warnings.warn(
+            f"LABEL_MAP disagrees with the {min_support:,}-row criterion on: "
+            f"{sorted(drift)}"
+        )
+
+    return tbl[[target, "LabelGroup", "Count", "GroupCount", "Percentage",
+                "TestRowsAtSplit", "MeetsMinimum", "Decision", "Reason"]]
 
 
 def add_label_group(df: pd.DataFrame, label_map: dict[str, str] = LABEL_MAP,

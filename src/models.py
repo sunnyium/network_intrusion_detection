@@ -13,9 +13,9 @@ Prediction:
     predict_proba_in_chunks() | same as predict_in_chunks with chunked
         probabilty predictions for the (n_rows, 7) matrix
 
-Scaling: the flow features span wildly different magnitudes the logistic 
-    baseline uses StandardScaler fit on train data only because XGBoost 
-    is scale variant.
+Scaling: the flow features span wildly different magnitudes, so the logistic
+    baseline is wrapped in a StandardScaler fit on training data only. XGBoost
+    is scale-invariant and takes the raw features.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def build_logistic_baseline(max_iter: int = 200,
 
 def build_xgboost(random_state: int = RANDOM_STATE, **overrides) -> XGBClassifier:
     """Histogram-based gradient boosting for the 7-class problem.
-    tree_method='hist' with max_bin=128 sorts each feature inot bins instead
+    tree_method='hist' with max_bin=128 sorts each feature into bins instead
     of sorting every split candidate. 
     This makes ~2M rows trainable on a standard computer."""
     params = dict(

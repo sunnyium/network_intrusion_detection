@@ -46,9 +46,9 @@ data/xgb_multiclass.json  +  data/xgb_multiclass_meta.json
   Schema verification (1 distinct schema across all files), per-file cleaning,
   cross-file deduplication (74,660 duplicates removed), and removal of 8
   constant columns.
-2. **`processing/02eda.ipynb`** Addresses class imbalance, feature scale and skew,
-  data quality, class separability, and feature redundancy each finding tied to a
-  downstream modeling decision.
+2. **`processing/02eda.ipynb`** Addresses the class exclusion criterion, class
+  imbalance, feature scale and skew, data quality, class separability, and
+  feature redundancy each finding tied to a downstream modeling decision.
 3. **`processing/03modelling.ipynb`** Asks which attack families the model
   actually catches and which it over-flags. Baseline ladder (majority to
   logistic to XGBoost), per-class report, confusion matrix in both normalised
@@ -63,9 +63,17 @@ Recorded here because they shape every number below.
   (`LABEL_MAP` in `src/build_dataset.py`). The four DoS variants become `DoS`,
   the two Patator attacks become `BruteForce`, the three Web-Attack variants
   become `WebAttack`.
-- **Two classes excluded.** Infiltration (36 rows) and Heartbleed (11 rows) are
-  too rare to train or evaluate on, and are tagged `EXCLUDED` rather than
-  silently dropped.
+- **Two classes excluded, against a stated floor.** `MIN_CLASS_SUPPORT = 500`
+  raw rows, which at a 20% test share leaves ~100 test instances; below that a
+  per-class precision or recall moves in visible jumps. The floor is applied to
+  the modelling *group*, not the raw label, since the group is what the model
+  predicts. Infiltration (36 rows) and Heartbleed (11) map to no larger family,
+  so their raw count is their group count and both fall two orders of magnitude
+  short — they are tagged `EXCLUDED` rather than silently dropped.
+  `Web Attack - Sql Injection` is the case that proves the rule is group-level:
+  21 rows, kept, because it merges into `WebAttack` at 2,143.
+  `class_support_table()` derives the decision from the criterion and warns if
+  `LABEL_MAP` ever drifts from it.
 - **Severe imbalance.** 1,064:1 between the largest and smallest class; BENIGN
   alone is 82.96% of rows. Predicting BENIGN for everything therefore scores
   ~83% accuracy, which is why accuracy is never the headline metric.
@@ -152,17 +160,21 @@ jupyter notebook # run processing/01 -> 02 -> 03
 
 ```
 src/
-  build_dataset.py   # 8 CSVs -> cleaned parquet; label grouping; dataset loading
-  eda.py             # imbalance, scale/skew, data quality, separability, redundancy
+  build_dataset.py   # 8 CSVs -> cleaned parquet; label grouping; exclusion
+   # criterion (class_support_table); dataset loading
+  eda.py             # exclusion floor, imbalance, scale/skew, data quality,
+   # separability, redundancy
   plotting.py        # shared figure styling; writes to data/results
   split_dataset.py   # stratified split + majority-class subsampling
   models.py          # majority / logistic baselines + XGBoost; chunked prediction
   train.py           # fit and persist the model, with a metadata sidecar
   evaluation.py      # imbalance-aware metrics, baseline ladder, confusion matrix,
-   # feature importance, stratified-CV stability
+   # feature importance, per-class threshold sweep,
+   # stratified-CV stability
 processing/
   01preprocessing.ipynb   # schema verification, merge, cleaning
-  02eda.ipynb             # imbalance, scale, data quality, separability, redundancy
+  02eda.ipynb             # exclusion criterion, imbalance, scale, data quality,
+   # separability, redundancy
   03modelling.ipynb       # baseline ladder, per-class diagnosis, importance, CV
 data/                # raw CSVs + parquet + model (gitignored); results/ images kept
 ```

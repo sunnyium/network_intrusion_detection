@@ -1,17 +1,18 @@
 """
-src/dataset.py - loads the merged CICIDS 2017 parquet from build_dataset.py,
-    then builds train/test split datasets.
+src/split_dataset.py - loads the merged CIC-IDS2017 parquet from
+    build_dataset.py, then builds the train/test split.
 
 Memory: In order to prevent running out of memory as a result of the large
-    amount of data, the code begins by creating one large array upfront. It 
+    amount of data, the code begins by creating one large array upfront. It
     proceeds to fill the array column-by-column and splitting data using INDEX
     ranges.
-Label grouping: Uses build_dataset.LABEL_MAP to create label grouping column. 
+Label grouping: Uses build_dataset.LABEL_MAP to create label grouping column.
     EXCLUDED labels are dropped before the feature matrix is allocated.
-(OPTIONAL ARGUMENT) Majority class subsampling: A large percentage of the data 
-    is BENIGN. We cap BENIGN in the training set to 100k rows while keeping all 
-    attack rows. The test set is not subsampled, so the model will be evaluated 
-    on realistic data."""
+(OPTIONAL ARGUMENT) Majority class subsampling: a large percentage of the data
+    is BENIGN, so the majority class can be capped in the training fold via
+    `cap`. It is left uncapped here (DEFAULT_TRAIN_CAP = None) and set by the
+    caller; src/train.py passes TRAIN_CAP = 200,000. The test fold is never
+    subsampled, so the model is always evaluated on the real distribution."""
 
 import numpy as np
 import pyarrow.parquet as pq

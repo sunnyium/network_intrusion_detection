@@ -10,7 +10,7 @@ Class balance:
     plot_class_support_threshold() | raw label support against the exclusion floor
 
 Sampling:
-    stratified_sample() | pre-class reproducible sample of the full dataset
+    stratified_sample() | per-class reproducible sample of the full dataset
 
 Feature scale and shape:
     scale_summary() | min/median/max/std/range/skew per feature
@@ -32,7 +32,7 @@ Redundancy:
     plot_correlation_heatmap() | correlation matrix of features
 
 Counts are computed on the FULL dataset.
-Distribution shape and correlation are computed on athe stratified sample.
+Distribution shape and correlation are computed on the stratified sample.
 
 Every figure shares one visual system - the palette, titles, axis styling and
 save path all come from src/plotting.py, which the evaluation figures use too.
@@ -82,8 +82,8 @@ def feature_columns(path: str = FINAL_PATH) -> list[str]:
 
 
 def label_groups(path: str = FINAL_PATH) -> tuple[np.ndarray, np.ndarray]:
-    """Return (groups, keep) for every row in the file where `groups` is the 
-    LableGroup and `keep` masks EXCLUDED rows"""
+    """Return (groups, keep) for every row in the file where `groups` is the
+    LabelGroup and `keep` masks EXCLUDED rows"""
     raw = pq.read_table(path, columns=[TARGET]).column(0).to_numpy()
 
     # map the ~15 unique strings rather than the 2.5M rows
@@ -155,12 +155,21 @@ def plot_class_support_threshold(table: pd.DataFrame | None = None,
                     fontsize=plot.TICK_SIZE, color="0.25")
 
     ax.set_xlabel("rows (log scale)", fontsize=plot.LABEL_SIZE, labelpad=8)
+
+    # The floor is a group-level test, so a raw label can sit left of the line
+    # and still be kept. Saying so is the whole point of the figure.
     dropped = ", ".join(labels[excluded]) if excluded.any() else "none"
-    plot.add_titles(
-        ax,
-        "Class support against the exclusion threshold",
-        f"orange falls below the {min_support:,}-row floor and is excluded: {dropped}",
-    )
+    subtitle = f"orange has no group to join and is excluded: {dropped}"
+
+    below = ~excluded & (counts < min_support)
+    if below.any():
+        groups = rows[bd.GROUP_COL].to_numpy()
+        subtitle += (
+            f" - {', '.join(labels[below])} is kept, "
+            f"carried by {', '.join(sorted(set(groups[below])))}"
+        )
+
+    plot.add_titles(ax, "Class support against the exclusion threshold", subtitle)
     return plot.save_figure(fig, save_name)
 
 
